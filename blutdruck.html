@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Blutdruck">
+<meta name="theme-color" content="#0f172a">
+<title>Blutdruck-Protokoll</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#f4f5f7; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+    --accent:#2563eb; --sys:#dc2626; --dia:#2563eb;
+    --ok:#16a34a; --norm:#65a30d; --hn:#ca8a04; --g1:#ea580c; --g2:#dc2626; --g3:#7f1d1d;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);
+       padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom))}
+  header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px}
+  header a{color:#cbd5e1;text-decoration:none;font-size:15px}
+  header h1{font-size:18px;margin:0;flex:1}
+  main{max-width:560px;margin:0 auto;padding:12px}
+  .card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  .card h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+  input,textarea{width:100%;font-size:17px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-family:inherit}
+  input:focus,textarea:focus{outline:2px solid var(--accent);border-color:transparent}
+  input[type=datetime-local]{font-size:15px;min-width:0;-webkit-appearance:none}
+  .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px}
+  .big input{font-size:26px;font-weight:700;text-align:center;padding:10px 4px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{flex:1;min-width:0;border:0;background:#fff;padding:11px 4px;font-size:15px;color:var(--ink)}
+  .seg button.on{background:var(--ink);color:#fff}
+  .btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font-size:17px;font-weight:600;background:var(--accent);color:#fff;margin-top:12px}
+  .btn.sec{background:#e2e8f0;color:var(--ink)}
+  .btn.del{background:#fee2e2;color:#b91c1c}
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .stat{background:var(--bg);border-radius:10px;padding:10px}
+  .stat b{display:block;font-size:22px}
+  .stat span{font-size:12px;color:var(--muted)}
+  .hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.4}
+  .day{font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 6px}
+  .item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:var(--bg);margin-bottom:6px}
+  .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .item .v{font-size:18px;font-weight:700;min-width:84px}
+  .item .m{font-size:13px;color:var(--muted);flex:1}
+  .item .t{font-size:14px;color:var(--muted)}
+  .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;color:#fff}
+  .msg{padding:10px;border-radius:10px;font-size:14px;margin-bottom:10px;display:none}
+  .msg.err{display:block;background:#fee2e2;color:#991b1b}
+  .msg.ok{display:block;background:#dcfce7;color:#166534}
+  svg text{font-size:10px;fill:var(--muted)}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px}
+  .legend i{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:4px}
+  .hidden{display:none}
+  .link{word-break:break-all;font-size:13px;background:var(--bg);padding:8px;border-radius:8px}
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html">‹ Start</a>
+  <h1 id="title">Blutdruck</h1>
+  <a href="#" id="exportBtn">CSV</a>
+</header>
+
+<main>
+  <!-- Einrichtung ohne Schlüssel -->
+  <section id="setup" class="card hidden">
+    <h2>Blutdruck-Protokoll einrichten</h2>
+    <p style="margin:0 0 8px;font-size:15px">Auf diesem Gerät ist noch kein Protokoll verknüpft. Entweder den persönlichen Link einmal öffnen oder hier ein neues Protokoll anlegen.</p>
+    <button class="btn" id="newKeyBtn">Neues Protokoll anlegen</button>
+  </section>
+
+  <section id="app" class="hidden">
+    <div id="msg" class="msg"></div>
+
+    <div class="card">
+      <h2 id="formTitle">Neue Messung</h2>
+      <div class="row big">
+        <div><label for="sys">SYS (oben)</label><input id="sys" type="number" inputmode="numeric" placeholder="120"></div>
+        <div><label for="dia">DIA (unten)</label><input id="dia" type="number" inputmode="numeric" placeholder="80"></div>
+        <div><label for="pulse">Puls</label><input id="pulse" type="number" inputmode="numeric" placeholder="65"></div>
+      </div>
+      <div class="row" style="grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)">
+        <div><label for="when">Zeitpunkt</label><input id="when" type="datetime-local"></div>
+        <div><label>Arm</label>
+          <div class="seg" id="armSeg"><button data-v="links" class="on">links</button><button data-v="rechts">rechts</button></div>
+        </div>
+      </div>
+      <label for="note">Notiz (optional)</label>
+      <input id="note" type="text" placeholder="z. B. nach Kaffee, nach Sport, Medikament genommen">
+      <button class="btn" id="saveBtn">Speichern</button>
+      <div class="btns hidden" id="editBtns">
+        <button class="btn sec" id="cancelBtn">Abbrechen</button>
+        <button class="btn del" id="delBtn">Löschen</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Überblick</h2>
+      <div class="stats">
+        <div class="stat"><b id="avg7">–</b><span>Ø letzte 7 Tage</span></div>
+        <div class="stat"><b id="avg30">–</b><span>Ø letzte 30 Tage</span></div>
+        <div class="stat"><b id="last">–</b><span id="lastWhen">Letzte Messung</span></div>
+        <div class="stat"><b id="count">0</b><span>Messungen gesamt</span></div>
+      </div>
+      <div class="hint">Farben zur Orientierung nach den Kategorien der Europäischen Hypertonie-Gesellschaft. Bei Messungen zu Hause gilt ein Mittelwert ab 135/85 als erhöht. Keine Diagnose, Werte mit dem Arzt besprechen.</div>
+    </div>
+
+    <div class="card">
+      <h2>Verlauf 30 Tage</h2>
+      <div id="chart"></div>
+      <div class="legend"><span><i style="background:var(--sys)"></i>SYS</span><span><i style="background:var(--dia)"></i>DIA</span><span><i style="background:#94a3b8"></i>135/85</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Alle Messungen</h2>
+      <div id="list"><div class="hint">Noch keine Messungen.</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Persönlicher Link</h2>
+      <div class="link" id="myLink"></div>
+      <div class="hint">Diesen Link als Lesezeichen oder über „Teilen → Zum Home-Bildschirm“ speichern. Wer den Link hat, kann die Werte sehen und eintragen.</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const SUPA_URL = 'https://cnohazckbjsfhrbkudmn.supabase.co';
+const SUPA_KEY = 'sb_publishable_OGTRVnNkDLJx-_dXW74Azg_XHaqggWR';
+const NAME = 'Felix';
+const LS_KEY = 'start_bp_key';
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+let KEY = new URLSearchParams(location.hash.slice(1)).get('k') || lsGet(LS_KEY) || '';
+let db = null, rows = [], editId = null, arm = 'links';
+
+$('title').textContent = 'Blutdruck · ' + NAME;
+document.title = 'Blutdruck · ' + NAME;
+
+function newKey() {
+  const a = new Uint8Array(18); crypto.getRandomValues(a);
+  return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function showMsg(text, type) {
+  const m = $('msg'); m.textContent = text; m.className = 'msg ' + type;
+  clearTimeout(showMsg.t); showMsg.t = setTimeout(() => { m.className = 'msg'; }, type === 'err' ? 6000 : 2500);
+}
+
+// Kategorien nach ESH (Praxiswerte), die jeweils höhere Kategorie von SYS oder DIA zählt
+const CATS = [
+  { name: 'optimal',     c: 'var(--ok)',   s: 0,   d: 0 },
+  { name: 'normal',      c: 'var(--norm)', s: 120, d: 80 },
+  { name: 'hoch-normal', c: 'var(--hn)',   s: 130, d: 85 },
+  { name: 'Grad 1',      c: 'var(--g1)',   s: 140, d: 90 },
+  { name: 'Grad 2',      c: 'var(--g2)',   s: 160, d: 100 },
+  { name: 'Grad 3',      c: 'var(--g3)',   s: 180, d: 110 },
+];
+function cat(s, d) {
+  let i = 0;
+  CATS.forEach((c, k) => { if (s >= c.s || d >= c.d) i = k; });
+  return CATS[i];
+}
+
+function toLocalInput(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+const fmtTime = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fmtDay = d => d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+function setArm(v) {
+  arm = v;
+  document.querySelectorAll('#armSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+}
+document.querySelectorAll('#armSeg button').forEach(b => b.onclick = () => setArm(b.dataset.v));
+
+function resetForm() {
+  editId = null;
+  $('sys').value = ''; $('dia').value = ''; $('pulse').value = ''; $('note').value = '';
+  $('when').value = toLocalInput(new Date());
+  setArm(lsGet('start_bp_arm') || 'links');
+  $('formTitle').textContent = 'Neue Messung';
+  $('saveBtn').textContent = 'Speichern';
+  $('editBtns').classList.add('hidden');
+}
+
+async function load() {
+  const { data, error } = await db.from('bp_readings').select('*').order('measured_at', { ascending: false });
+  if (error) { showMsg('Laden fehlgeschlagen: ' + error.message, 'err'); return; }
+  rows = data || [];
+  render();
+}
+
+function avg(list) {
+  if (!list.length) return '–';
+  const s = Math.round(list.reduce((a, r) => a + r.sys, 0) / list.length);
+  const d = Math.round(list.reduce((a, r) => a + r.dia, 0) / list.length);
+  return `${s}/${d}`;
+}
+
+function render() {
+  const now = Date.now();
+  const since = days => rows.filter(r => now - new Date(r.measured_at).getTime() <= days * 864e5);
+  const a7 = since(7);
+  $('avg7').textContent = avg(a7);
+  $('avg7').style.color = a7.length && (avg(a7).split('/')[0] >= 135 || avg(a7).split('/')[1] >= 85) ? 'var(--g1)' : '';
+  $('avg30').textContent = avg(since(30));
+  $('count').textContent = rows.length;
+  if (rows.length) {
+    const r = rows[0], d = new Date(r.measured_at);
+    $('last').textContent = `${r.sys}/${r.dia}`;
+    $('lastWhen').textContent = 'Letzte Messung · ' + d.toLocaleDateString('de-DE') + ' ' + fmtTime(d);
+  } else { $('last').textContent = '–'; $('lastWhen').textContent = 'Letzte Messung'; }
+
+  // Liste nach Tagen
+  const list = $('list');
+  if (!rows.length) { list.innerHTML = '<div class="hint">Noch keine Messungen.</div>'; }
+  else {
+    list.innerHTML = '';
+    let lastDay = '';
+    rows.forEach(r => {
+      const d = new Date(r.measured_at), day = fmtDay(d);
+      if (day !== lastDay) { const h = document.createElement('div'); h.className = 'day'; h.textContent = day; list.appendChild(h); lastDay = day; }
+      const c = cat(r.sys, r.dia);
+      const el = document.createElement('div'); el.className = 'item';
+      el.innerHTML = `<span class="dot" style="background:${c.c}"></span>
+        <span class="v">${r.sys}/${r.dia}</span>
+        <span class="m"></span>
+        <span class="t">${fmtTime(d)}</span>`;
+      const meta = [r.pulse ? `Puls ${r.pulse}` : '', r.arm ? `Arm ${r.arm}` : '', r.note].filter(Boolean).join(' · ');
+      el.querySelector('.m').textContent = meta;
+      el.onclick = () => startEdit(r);
+      list.appendChild(el);
+    });
+  }
+  drawChart(since(30).slice().reverse());
+}
+
+function drawChart(data) {
+  const box = $('chart');
+  if (data.length < 2) { box.innerHTML = '<div class="hint">Ab zwei Messungen erscheint hier der Verlauf.</div>'; return; }
+  const W = 520, H = 200, L = 30, R = 8, T = 8, B = 22;
+  const t0 = new Date(data[0].measured_at).getTime(), t1 = new Date(data[data.length - 1].measured_at).getTime();
+  const vals = data.flatMap(r => [r.sys, r.dia]).concat([135, 85]);
+  const lo = Math.floor((Math.min(...vals) - 10) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 10) / 10) * 10;
+  const x = t => L + (t1 === t0 ? (W - L - R) / 2 : (t - t0) / (t1 - t0) * (W - L - R));
+  const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  let g = '';
+  for (let v = lo; v <= hi; v += 20) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#eef2f7"/><text x="${L - 4}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+  [135, 85].forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#94a3b8" stroke-dasharray="4 4"/>`);
+  const line = (k, col) => {
+    const pts = data.map(r => `${x(new Date(r.measured_at).getTime()).toFixed(1)},${y(r[k]).toFixed(1)}`);
+    return `<polyline fill="none" stroke="${col}" stroke-width="2" points="${pts.join(' ')}"/>` +
+      pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="2.5" fill="${col}"/>`).join('');
+  };
+  const d0 = new Date(t0), d1 = new Date(t1);
+  g += `<text x="${L}" y="${H - 6}">${d0.getDate()}.${d0.getMonth() + 1}.</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${d1.getDate()}.${d1.getMonth() + 1}.</text>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Verlauf Blutdruck">${g}${line('sys', '#dc2626')}${line('dia', '#2563eb')}</svg>`;
+}
+
+function startEdit(r) {
+  editId = r.id;
+  $('sys').value = r.sys; $('dia').value = r.dia; $('pulse').value = r.pulse || ''; $('note').value = r.note || '';
+  $('when').value = toLocalInput(new Date(r.measured_at));
+  setArm(r.arm || 'links');
+  $('formTitle').textContent = 'Messung bearbeiten';
+  $('saveBtn').textContent = 'Änderung speichern';
+  $('editBtns').classList.remove('hidden');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+$('saveBtn').onclick = async () => {
+  const sys = parseInt($('sys').value, 10), dia = parseInt($('dia').value, 10);
+  const pulse = $('pulse').value ? parseInt($('pulse').value, 10) : null;
+  if (!(sys >= 60 && sys <= 260)) return showMsg('Bitte einen oberen Wert (SYS) zwischen 60 und 260 eingeben.', 'err');
+  if (!(dia >= 30 && dia <= 160)) return showMsg('Bitte einen unteren Wert (DIA) zwischen 30 und 160 eingeben.', 'err');
+  if (sys <= dia) return showMsg('Der obere Wert muss größer sein als der untere.', 'err');
+  if (pulse !== null && !(pulse >= 30 && pulse <= 220)) return showMsg('Bitte einen Puls zwischen 30 und 220 eingeben.', 'err');
+  const when = $('when').value ? new Date($('when').value) : new Date();
+  const row = { plan_key: KEY, sys, dia, pulse, arm, note: $('note').value.trim(), measured_at: when.toISOString() };
+  $('saveBtn').disabled = true;
+  const res = editId
+    ? await db.from('bp_readings').update(row).eq('id', editId)
+    : await db.from('bp_readings').insert(row);
+  $('saveBtn').disabled = false;
+  if (res.error) return showMsg('Speichern fehlgeschlagen: ' + res.error.message, 'err');
+  lsSet('start_bp_arm', arm);
+  showMsg(editId ? 'Geändert.' : 'Gespeichert.', 'ok');
+  resetForm(); load();
+};
+
+$('cancelBtn').onclick = resetForm;
+$('delBtn').onclick = async () => {
+  if (!editId || !confirm('Diese Messung wirklich löschen?')) return;
+  const { error } = await db.from('bp_readings').delete().eq('id', editId);
+  if (error) return showMsg('Löschen fehlgeschlagen: ' + error.message, 'err');
+  showMsg('Gelöscht.', 'ok'); resetForm(); load();
+};
+
+$('exportBtn').onclick = async (e) => {
+  e.preventDefault();
+  if (!rows.length) return showMsg('Noch keine Messungen zum Exportieren.', 'err');
+  const lines = ['Datum;Uhrzeit;SYS;DIA;Puls;Arm;Notiz'];
+  rows.slice().reverse().forEach(r => {
+    const d = new Date(r.measured_at);
+    lines.push([d.toLocaleDateString('de-DE'), fmtTime(d), r.sys, r.dia, r.pulse ?? '', r.arm, '"' + (r.note || '').replace(/"/g, '""') + '"'].join(';'));
+  });
+  const name = `Blutdruck_${NAME}_${new Date().toISOString().slice(0, 10)}.csv`;
+  const file = new File(['﻿' + lines.join('\n')], name, { type: 'text/csv' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (err) { if (err.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+};
+
+$('newKeyBtn').onclick = () => {
+  if (!confirm('Neues, leeres Protokoll anlegen? Danach den Link speichern.')) return;
+  KEY = newKey(); start();
+};
+
+function start() {
+  if (!KEY || KEY.length < 20) { $('setup').classList.remove('hidden'); $('app').classList.add('hidden'); return; }
+  lsSet(LS_KEY, KEY);
+  if (new URLSearchParams(location.hash.slice(1)).get('k') !== KEY) history.replaceState(null, '', '#k=' + KEY);
+  const link = location.origin + location.pathname + '#k=' + KEY;
+  $('myLink').textContent = link;
+  db = supabase.createClient(SUPA_URL, SUPA_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { 'x-plan-key': KEY } },
+  });
+  $('setup').classList.add('hidden'); $('app').classList.remove('hidden');
+  resetForm(); load();
+}
+start();
+</script>
+</body>
+</html>

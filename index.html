@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Start">
+<meta name="theme-color" content="#0f172a">
+<title>Start</title>
+<script>
+  // Alte Lesezeichen (…/wochenplan/#k=…) direkt zum Wochenplan weiterleiten und merken
+  (function () {
+    var h = location.hash;
+    if (/[#&]k=/.test(h)) {
+      try { localStorage.setItem('start_wp_hash', h); } catch (e) {}
+      location.replace('wochenplan.html' + h);
+    }
+  })();
+</script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:#0f172a;color:#fff;
+       display:flex;flex-direction:column;justify-content:center;padding:24px 18px calc(24px + env(safe-area-inset-bottom))}
+  h1{font-size:15px;font-weight:600;color:#94a3b8;margin:0 0 18px;text-align:center;letter-spacing:.04em;text-transform:uppercase}
+  .tile{display:block;text-decoration:none;color:#0f172a;background:#fff;border-radius:20px;padding:24px 20px;margin:0 auto 14px;max-width:440px;width:100%}
+  .tile .ico{font-size:34px;line-height:1}
+  .tile b{display:block;font-size:22px;margin-top:10px}
+  .tile span{display:block;font-size:14px;color:#64748b;margin-top:4px}
+  .tile.wp{border-left:8px solid #2563eb}
+  .tile.bp{border-left:8px solid #dc2626}
+  .note{font-size:12px;color:#fbbf24;margin-top:8px}
+</style>
+</head>
+<body>
+  <h1>Was möchtest du öffnen?</h1>
+
+  <a class="tile wp" id="wp" href="wochenplan.html">
+    <div class="ico">🗓️</div>
+    <b>Paul Moritz · Wochenplan</b>
+    <span>Training, Arbeit, Baustelle, Meal Prep</span>
+    <div class="note" id="wpNote"></div>
+  </a>
+
+  <a class="tile bp" id="bp" href="blutdruck.html">
+    <div class="ico">🩺</div>
+    <b>Felix · Blutdruck</b>
+    <span>Messung eintragen und Verlauf ansehen</span>
+    <div class="note" id="bpNote"></div>
+  </a>
+
+<script>
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  var wp = get('start_wp_hash'), bp = get('start_bp_key');
+  if (wp) document.getElementById('wp').href = 'wochenplan.html' + wp;
+  else document.getElementById('wpNote').textContent = 'Auf diesem Gerät einmal den persönlichen Wochenplan-Link öffnen, dann geht es hier direkt rein.';
+  if (bp) document.getElementById('bp').href = 'blutdruck.html#k=' + bp;
+  else document.getElementById('bpNote').textContent = 'Auf diesem Gerät einmal den persönlichen Blutdruck-Link öffnen, dann geht es hier direkt rein.';
+</script>
+</body>
+</html>
