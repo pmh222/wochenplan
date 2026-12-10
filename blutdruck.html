@@ -8,6 +8,8 @@
 <meta name="theme-color" content="#0f172a">
 <title>Blutdruck-Protokoll</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <style>
   :root{
     --bg:#f4f5f7; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
@@ -62,6 +64,7 @@
 <header>
   <a href="index.html">‹ Start</a>
   <h1 id="title">Blutdruck</h1>
+  <a href="#" id="pdfBtn">PDF</a>
   <a href="#" id="exportBtn">CSV</a>
 </header>
 
@@ -106,7 +109,7 @@
         <div class="stat"><b id="last">–</b><span id="lastWhen">Letzte Messung</span></div>
         <div class="stat"><b id="count">0</b><span>Messungen gesamt</span></div>
       </div>
-      <div class="hint">Farben zur Orientierung nach den Kategorien der Europäischen Hypertonie-Gesellschaft. Bei Messungen zu Hause gilt ein Mittelwert ab 135/85 als erhöht. Keine Diagnose, Werte mit dem Arzt besprechen.</div>
+      <div class="hint">Das PDF oben rechts enthält den im Verlauf gewählten Zeitraum, die CSV alle Messungen. Farben zur Orientierung nach den Kategorien der Europäischen Hypertonie-Gesellschaft. Bei Messungen zu Hause gilt ein Mittelwert ab 135/85 als erhöht. Keine Diagnose, Werte mit dem Arzt besprechen.</div>
     </div>
 
     <div class="card">
@@ -352,6 +355,81 @@ $('exportBtn').onclick = async (e) => {
     try { await navigator.share({ files: [file], title: name }); return; } catch (err) { if (err.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+};
+
+
+async function svgToPng(svg) {
+  const W = 1040, H = 440;
+  const clone = svg.cloneNode(true);
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', W); clone.setAttribute('height', H);
+  clone.querySelectorAll('text').forEach(t => { t.setAttribute('fill', '#64748b'); t.setAttribute('font-size', '10'); t.setAttribute('font-family', 'Arial'); });
+  const c = clone.querySelector('#cursor'); if (c) c.remove();
+  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+  const img = new Image();
+  await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = url; });
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.drawImage(img, 0, 0, W, H);
+  return cv.toDataURL('image/png');
+}
+
+$('pdfBtn').onclick = async (e) => {
+  e.preventDefault();
+  if (!window.jspdf) return showMsg('PDF-Funktion konnte nicht geladen werden. Bitte Seite neu laden.', 'err');
+  const data = rows.filter(r => !range || Date.now() - new Date(r.measured_at).getTime() <= range * 864e5).slice().reverse();
+  if (!data.length) return showMsg('Im gewählten Zeitraum gibt es keine Messungen.', 'err');
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const de = d => d.toLocaleDateString('de-DE');
+  const first = new Date(data[0].measured_at), last = new Date(data[data.length - 1].measured_at);
+  const mean = k => { const v = data.filter(r => r[k]).map(r => r[k]); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : '–'; };
+  const mm = k => { const v = data.filter(r => r[k]).map(r => r[k]); return v.length ? `${Math.min(...v)}–${Math.max(...v)}` : '–'; };
+
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
+  doc.text(`Blutdruck-Protokoll ${NAME}`, 15, 18);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(100);
+  doc.text(`Zeitraum: ${de(first)} bis ${de(last)}  ·  ${data.length} Messungen  ·  erstellt am ${de(new Date())}`, 15, 25);
+
+  doc.setTextColor(0); doc.setFontSize(11);
+  doc.text(`Mittelwert: ${mean('sys')}/${mean('dia')} mmHg   ·   Puls Ø ${mean('pulse')}/min`, 15, 34);
+  doc.text(`Spannweite: SYS ${mm('sys')}  ·  DIA ${mm('dia')}  ·  Puls ${mm('pulse')}`, 15, 40);
+
+  let y = 46;
+  const svg = document.querySelector('#chart svg');
+  if (svg) {
+    try {
+      doc.addImage(await svgToPng(svg), 'PNG', 15, y, 180, 76); y += 80;
+      doc.setFontSize(9); let lx = 15;
+      [['SYS', [220, 38, 38]], ['DIA', [37, 99, 235]], ...($('pulseChk').checked ? [['Puls', [22, 163, 74]]] : []), ['135/85 (gestrichelt)', [148, 163, 184]]]
+        .forEach(([t, c]) => { doc.setFillColor(...c); doc.rect(lx, y - 2.2, 5, 1.2, 'F'); doc.setTextColor(80); doc.text(t, lx + 6.5, y - 1); lx += 13 + doc.getTextWidth(t); });
+      doc.setTextColor(0); y += 5;
+    } catch (err) { /* Diagramm optional */ }
+  }
+
+  doc.autoTable({
+    startY: y,
+    head: [['Datum', 'Uhrzeit', 'SYS', 'DIA', 'Puls', 'Arm', 'Kategorie', 'Notiz']],
+    body: data.map(r => { const d = new Date(r.measured_at); return [de(d), fmtTime(d), r.sys, r.dia, r.pulse ?? '', r.arm, cat(r.sys, r.dia).name, r.note || '']; }),
+    styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.8 },
+    headStyles: { fillColor: [15, 23, 42] },
+    alternateRowStyles: { fillColor: [244, 245, 247] },
+    columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 7: { cellWidth: 50 } },
+    margin: { left: 15, right: 15 },
+  });
+
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120);
+    doc.text('Kategorien zur Orientierung nach ESH. Zu Hause gilt ein Mittelwert ab 135/85 mmHg als erhöht. Keine Diagnose.', 15, 287);
+    doc.text(`Seite ${i} von ${pages}`, 195, 287, { align: 'right' });
+  }
+
+  const name = `Blutdruck_${NAME}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  const file = new File([doc.output('blob')], name, { type: 'application/pdf' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (err) { if (err.name === 'AbortError') return; }
+  }
+  doc.save(name);
 };
 
 $('newKeyBtn').onclick = () => {
